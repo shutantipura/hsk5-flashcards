@@ -106,7 +106,7 @@ export function createFlashcards({S,shell,saveSettings,esc,getLibrary=()=>[]}){
     $('#flash-list-tab').onclick=()=>vocabList();
   }
   function vocabList(){
-    generation++;phase='list';saving=false;passageSession=null;
+    closeGloss();generation++;phase='list';saving=false;passageSession=null;
     const levels=[0,1,2,3,4,5].map(l=>'<button type="button" class="level-tab '+(l===vocabLevel?'on':'')+'" data-list-level="'+l+'" aria-pressed="'+(l===vocabLevel)+'">'+(l?'HSK '+l:'All')+'</button>').join('');
     shell('flashcards','<header class="hdr"><div><p class="read-eyebrow">VOCABULARY</p><h1>Vocab list</h1><p class="muted">Browse every word, pronunciation and definition.</p></div></header>'+subnav('list')+'<div class="flash-levels vocab-levels">'+levels+'</div><label class="vocab-search">Search<input id="vocab-query" type="search" placeholder="Chinese, pinyin or English" value="'+esc(vocabQuery)+'" autocomplete="off"></label><div id="vocab-list-results"></div>');
     bindSubnav();
@@ -124,20 +124,56 @@ export function createFlashcards({S,shell,saveSettings,esc,getLibrary=()=>[]}){
   }
   function examplesMarkup(w,revealed){
     const rows=flashExamples(w,S.examples||new Map());
-    const highlight=(e,entry)=>{
-      let out='',offset=0;
+    const highlight=(e,entry,row)=>{
+      let out='',offset=0,wordIndex=0;
       for(const token of e.tokens||[]){
         const at=e.zh.indexOf(token,offset);if(at<0)return esc(e.zh);
         const rendered=token===entry.h?'<mark class="example-target">'+esc(token)+'</mark>':token===e.targetComponent?token.split(entry.h).map(esc).join('<mark class="example-target">'+esc(entry.h)+'</mark>'):esc(token);
-        out+=esc(e.zh.slice(offset,at))+rendered;offset=at+token.length;
+        out+=esc(e.zh.slice(offset,at))+'<button type="button" class="read-word" data-flash-word="'+esc(token)+'" data-flash-word-index="'+row+'-'+wordIndex+++'" aria-expanded="false" aria-controls="flash-gloss">'+rendered+'</button>';offset=at+token.length;
       }
       return out+esc(e.zh.slice(offset));
     };
-    const content=rows.map(({entry,example:e})=>'<div class="example flash-example"><div class="example-body">'+(revealed&&w.entries.length>1?'<p class="muted small">'+esc(entry.p)+'</p>':'')+'<div class="example-zh" lang="zh-CN">'+highlight(e,entry)+'</div>'+(revealed?'<details class="example-help"><summary>English meaning</summary><div class="example-en">'+esc(e.en)+'</div></details>':'')+'</div><button type="button" class="spk" data-say="'+esc(e.zh)+'" aria-label="Play example sentence">🔊</button></div>').join('')+(rows.length<2?'<p class="muted small">'+rows.length+' of 2 level-checked examples available.</p>':'');
-    return revealed?'<section class="examples flash-examples"><h3>Example sentences</h3>'+content+'</section>':'<details class="examples flash-examples"><summary>Example sentences · '+rows.length+'</summary>'+content+'</details>';
+    const content=rows.map(({entry,example:e},row)=>'<div class="example flash-example"><div class="example-body">'+(revealed&&w.entries.length>1?'<p class="muted small">'+esc(entry.p)+'</p>':'')+'<div class="example-zh" lang="zh-CN">'+highlight(e,entry,row)+'</div>'+(revealed?'<details class="example-help"><summary>English meaning</summary><div class="example-en">'+esc(e.en)+'</div></details>':'')+'</div><button type="button" class="spk" data-say="'+esc(e.zh)+'" aria-label="Play example sentence">🔊</button></div>').join('')+(rows.length<2?'<p class="muted small">'+rows.length+' of 2 level-checked examples available.</p>':'');
+    const tip=rows.length?'<p class="muted small read-tip">Tap any word for pinyin and English meaning.</p>':'';
+    return (revealed?'<section class="examples flash-examples"><h3>Example sentences</h3>'+content+tip+'</section>':'<details class="examples flash-examples"><summary>Example sentences · '+rows.length+'</summary>'+content+tip+'</details>')+'<div id="flash-gloss" class="read-popup" role="region" aria-label="Word definition" hidden></div>';
   }
+  // Use the reader's dictionary popup styling and placement, without altering review ratings.
+  let glossAnchor=null;
+  function closeGloss(){
+    if(glossAnchor){glossAnchor.classList.remove('read-active');glossAnchor.setAttribute('aria-expanded','false');}
+    glossAnchor=null;
+    const pop=$('#flash-gloss');if(pop){pop.hidden=true;pop.innerHTML='';}
+  }
+  function positionGloss(){
+    const pop=$('#flash-gloss'),anchor=glossAnchor;
+    if(!pop||pop.hidden||!anchor)return;
+    if(!anchor.isConnected||!anchor.getClientRects().length){closeGloss();return;}
+    const a=anchor.getBoundingClientRect(),nav=$('.tabbar'),bottom=Math.min(window.innerHeight,nav?nav.getBoundingClientRect().top:window.innerHeight)-8;
+    if(a.bottom<8||a.top>bottom){closeGloss();return;}
+    const gap=9,below=Math.max(0,bottom-a.bottom-gap),above=Math.max(0,a.top-gap-8),useBelow=below>=Math.min(170,above);
+    pop.style.maxHeight=Math.max(0,useBelow?below:above)+'px';
+    const rect=pop.getBoundingClientRect();
+    pop.style.left=Math.max(8,Math.min(a.left+(a.width-rect.width)/2,window.innerWidth-rect.width-8))+'px';
+    pop.style.top=(useBelow?a.bottom+gap:a.top-gap-rect.height)+'px';
+  }
+  function openGloss(anchor,w){
+    if(glossAnchor===anchor){closeGloss();return;}
+    closeGloss();
+    const pop=$('#flash-gloss');if(!pop)return;
+    const word=anchor.dataset.flashWord,entries=S.vocab.filter(e=>e.h===word&&e.l<=w.level);
+    glossAnchor=anchor;anchor.classList.add('read-active');anchor.setAttribute('aria-expanded','true');
+    pop.innerHTML='<section class="read-gloss"><div class="read-gloss-head"><b lang="zh-CN">'+esc(word)+'</b><button type="button" class="link" data-say="'+esc(word)+'" aria-label="Play word pronunciation">🔊</button><button type="button" class="link" id="flash-gloss-close" aria-label="Close definition">×</button></div>'+(entries.length?entries.map(e=>'<p><b>'+esc(e.p)+'</b> · HSK '+e.l+'<br>'+esc((e.m||[]).slice(0,3).join('; '))+'</p>').join('')+'<p class="muted small">Dictionary senses — use the sentence to decide which fits.</p>':'<p class="muted small">No dictionary entry available at this level.</p>')+'</section>';
+    pop.hidden=false;
+    $('#flash-gloss-close').onclick=()=>{closeGloss();anchor.focus();};
+    positionGloss();
+  }
+  document.addEventListener('click',e=>{if(glossAnchor&&!e.target.closest('[data-flash-word],#flash-gloss'))closeGloss();});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&glossAnchor){const anchor=glossAnchor;closeGloss();if(anchor.isConnected)anchor.focus();}});
+  window.addEventListener('scroll',positionGloss,{passive:true});
+  window.addEventListener('resize',positionGloss);
+  window.addEventListener('hashchange',closeGloss);
   function menu(){
-    generation++;phase='menu';saving=false;passageSession=null;
+    closeGloss();generation++;phase='menu';saving=false;passageSession=null;
     const d=deck(),r=ratings(),forms=new Map();for(const w of S.vocab){if(!forms.has(w.h))forms.set(w.h,new Set());forms.get(w.h).add(w.l);}
     const ranked=smartQueue(d,S.settings,readingExposure(getLibrary(),S.settings.readerVisits),Date.now(),forms);
     const smart=ranked.filter(w=>w.eligible),eligible=filter==='smart'?smart:ranked.filter(w=>selectDeck([w],r,filter).length);
@@ -162,7 +198,7 @@ export function createFlashcards({S,shell,saveSettings,esc,getLibrary=()=>[]}){
     start(d.map(w=>({...byId.get(w.id),reason:'Target word from this passage',passages:[p]})),true);
   }
   function leavePassage(){
-    const back=passageSession?.back;generation++;saving=false;passageSession=null;
+    closeGloss();const back=passageSession?.back;generation++;saving=false;passageSession=null;
     if(back)back();else menu();
   }
   function start(words,all=false){
@@ -171,10 +207,13 @@ export function createFlashcards({S,shell,saveSettings,esc,getLibrary=()=>[]}){
     index=0;counts={known:0,think:0,unsure:0,unknown:0};selected=null;phase='card';render();
   }
   function render(){
+    closeGloss();
     if(index>=queue.length)return finish();
     const w=queue[index],revealed=phase==='revealed';
     shell('flashcards','<button class="link" id="flash-back">'+(passageSession?'‹ Back to passage':'‹ HSK '+level+' decks')+'</button><div class="flash-counter"><span>'+(passageSession?'Passage vocabulary · HSK '+w.level:'HSK '+level)+'</span><span>'+(index+1)+' / '+queue.length+'</span></div><div class="flash-track"><div style="width:'+((index+(revealed?1:0))/queue.length*100)+'%"></div></div><p class="muted small flash-reason">'+esc(w.reason)+(w.passages[0]?' · '+esc(w.passages[0].title):'')+'</p><section class="card flash-face"><div class="flash-hanzi" lang="zh-CN">'+esc(w.h)+'</div>'+(revealed?'<div class="flash-definition">'+w.entries.map(e=>'<div><b class="flash-pinyin">'+esc(e.p)+'</b><p>'+esc((e.m||[]).join('; '))+'</p></div>').join('')+'<button class="btn" data-say="'+esc(w.h)+'">🔊 Pronunciation</button></div>':'<p class="muted small">How well do you know this word?</p>')+'</section>'+examplesMarkup(w,revealed)+(revealed?'<p class="flash-mark muted">Marked: '+esc(RATINGS.find(([k])=>k===selected)[1])+' · Next review '+fmtInterval(Date.parse(ratings()[w.id].due)-Date.now())+'</p><button class="btn primary big" id="flash-next">'+(index+1===queue.length?'Finish session':'Next word →')+'</button>':'<div class="flash-ratings">'+RATINGS.map(([k,label])=>'<button class="btn flash-rate flash-'+k+'" data-flash-rating="'+k+'"><span>'+label+'</span><small>'+fmtInterval(Date.parse(rateFlashcard(w,w.card,k,Date.now(),S.settings.retention||.9).due)-Date.now())+'</small></button>').join('')+'</div>')+'<p class="muted small" id="flash-error" role="status"></p>');
     $('#flash-back').onclick=passageSession?leavePassage:menu;
+    document.querySelectorAll('[data-flash-word]').forEach(b=>b.onclick=()=>openGloss(b,w));
+    const examples=$('details.flash-examples');if(examples)examples.ontoggle=()=>{if(!examples.open)closeGloss();};
     if(revealed){$('#flash-next').onclick=advance;return;}
     document.querySelectorAll('[data-flash-rating]').forEach(b=>b.onclick=()=>mark(b.dataset.flashRating));
   }
@@ -187,7 +226,7 @@ export function createFlashcards({S,shell,saveSettings,esc,getLibrary=()=>[]}){
     finally{if(g===generation)saving=false;}
     if(g!==generation||!$('#flash-error'))return;
     counts[rating]++;selected=rating;
-    if(rating==='known')advance();else{phase='revealed';render();}
+    phase='revealed';render();
   }
   function advance(){index++;selected=null;phase='card';render();}
   function finish(){
