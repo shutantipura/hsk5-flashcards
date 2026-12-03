@@ -9,6 +9,7 @@ import { buildReport, wordStatus } from './report.js';
 import { APP_VERSION } from './config.js';
 import { createReader, checkedLibrary, syllabusExposure, tierCoverage } from './reader.js';
 import { createFlashcards, levelDeck, RATINGS } from './flashcards.js';
+import { createTranslation } from './translation.js';
 import { createGrammarScreen, grammarQueue } from './grammar.js';
 import { GRAMMAR } from './grammar-data.js';
 import { createPracticeScreen, practiceStats } from './practice.js';
@@ -64,7 +65,8 @@ const grammar = createGrammarScreen({S,shell,saveSettings,esc});
 const practice = createPracticeScreen({S,shell,saveSettings,esc});
 const reader = createReader({S,shell,saveSettings,esc});
 const flashcards = createFlashcards({S,shell,saveSettings,esc,getLibrary:()=>checkedLibrary(S.vocab)});
-const routes = { flashcards:flashcards.open, login, placement:reader.today, home:reader.today, explore:reader.explore, review:reader.review, study:flashcards.open, report:readerReport, words, settings, grammar:reader.review, practice:reader.explore };
+const translation = createTranslation({S,shell,saveSettings,esc});
+const routes = { translation:translation.open, flashcards:flashcards.open, login, placement:reader.today, home:reader.today, explore:reader.explore, review:reader.review, study:flashcards.open, report:readerReport, words, settings, grammar:reader.review, practice:reader.explore };
 function go(r) { location.hash = `#/${r}`; }
 let ready=false;
 function route() {
