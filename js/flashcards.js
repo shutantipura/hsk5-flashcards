@@ -99,7 +99,7 @@ export function createFlashcards({S,shell,saveSettings,esc,getLibrary=()=>[]}){
   let vocabLevel=0,vocabQuery='',vocabPage=0;
   const PAGE_SIZE=100;
   function subnav(current){
-    return '<div class="flash-subnav" aria-label="Vocabulary menu"><button type="button" class="btn '+(current==='study'?'primary':'')+'" id="flash-study-tab" aria-pressed="'+(current==='study')+'">Flashcards</button><button type="button" class="btn '+(current==='list'?'primary':'')+'" id="flash-list-tab" aria-pressed="'+(current==='list')+'">Vocab list</button></div>';
+    return '<div class="flash-subnav" aria-label="Vocabulary menu"><button type="button" class="btn '+(current==='study'?'primary':'')+'" id="flash-study-tab" aria-pressed="'+(current==='study')+'">Flashcards</button><button type="button" class="btn '+(current==='list'?'primary':'')+'" id="flash-list-tab" aria-pressed="'+(current==='list')+'">Vocab list</button><a class="btn" href="#/translation">Translation</a></div>';
   }
   function bindSubnav(){
     $('#flash-study-tab').onclick=()=>menu();
